@@ -1,0 +1,312 @@
+[
+  {
+    "id": "click-merge-mix",
+    "status": "ok",
+    "prs": 25,
+    "commits": 84,
+    "s": 1.06,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101045_pallets-click_8.1.7_8.1.8/log.md"
+  },
+  {
+    "id": "flask-patch",
+    "status": "ok",
+    "prs": 5,
+    "commits": 25,
+    "s": 1.53,
+    "tokens": 0,
+    "warnings": [
+      "TAGS_DIVERGE",
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101045_pallets-flask_3.0.0_3.0.1/log.md"
+  },
+  {
+    "id": "requests-minor",
+    "status": "ok",
+    "prs": 61,
+    "commits": 128,
+    "s": 1.47,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101045_psf-requests_v2.31.0_v2.32.0/log.md"
+  },
+  {
+    "id": "fastapi-squash",
+    "status": "ok",
+    "prs": 170,
+    "commits": 341,
+    "s": 1.8,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101046_fastapi-fastapi_0.110.0_0.110.1/log.md"
+  },
+  {
+    "id": "httpx-two-patches",
+    "status": "ok",
+    "prs": 34,
+    "commits": 34,
+    "s": 1.63,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101047_encode-httpx_0.27.0_0.27.2/log.md"
+  },
+  {
+    "id": "express-security",
+    "status": "ok",
+    "prs": 0,
+    "commits": 6,
+    "s": 1.37,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045101048_expressjs-express_4.19.0_4.19.2/log.md"
+  },
+  {
+    "id": "poetry-backports",
+    "status": "ok",
+    "prs": 13,
+    "commits": 28,
+    "s": 1.21,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102108_python-poetry-poetry_1.8.2_1.8.3/log.md"
+  },
+  {
+    "id": "ruff-fast-cadence",
+    "status": "ok",
+    "prs": 11,
+    "commits": 11,
+    "s": 2.51,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102420_astral-sh-ruff_v0.4.0_v0.4.1/log.md"
+  },
+  {
+    "id": "pip-minor",
+    "status": "ok",
+    "prs": 88,
+    "commits": 353,
+    "s": 2.13,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102519_pypa-pip_24.0_24.1/log.md"
+  },
+  {
+    "id": "numpy-backport",
+    "status": "ok",
+    "prs": 21,
+    "commits": 45,
+    "s": 2.67,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102574_numpy-numpy_v1.26.3_v1.26.4/log.md"
+  },
+  {
+    "id": "go-gerrit",
+    "status": "ok",
+    "prs": 0,
+    "commits": 20,
+    "s": 3.59,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102677_golang-go_go1.22.0_go1.22.1/log.md"
+  },
+  {
+    "id": "curl-closes",
+    "status": "ok",
+    "prs": 0,
+    "commits": 1,
+    "s": 2.86,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045102844_curl-curl_curl-8_7_0_curl-8_7_1/log.md"
+  },
+  {
+    "id": "k8s-cherrypick",
+    "status": "ok",
+    "prs": 10,
+    "commits": 23,
+    "s": 6.0,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045103320_kubernetes-kubernetes_v1.30.0_v1.30.1/log.md"
+  },
+  {
+    "id": "react-big-range",
+    "status": "ok",
+    "prs": 4,
+    "commits": 10,
+    "s": 3.18,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR",
+      "UNKNOWN_PR_IN_NOTES"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045104646_facebook-react_v18.2.0_v18.3.0/log.md"
+  },
+  {
+    "id": "tokio-prefixed-tags",
+    "status": "ok",
+    "prs": 68,
+    "commits": 68,
+    "s": 1.38,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045104929_tokio-rs-tokio_tokio-1.37.0_tokio-1.38.0/log.md"
+  },
+  {
+    "id": "deno-patch",
+    "status": "ok",
+    "prs": 14,
+    "commits": 14,
+    "s": 2.88,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045105245_denoland-deno_v1.42.0_v1.42.1/log.md"
+  },
+  {
+    "id": "terraform-backport",
+    "status": "ok",
+    "prs": 8,
+    "commits": 25,
+    "s": 2.57,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045105702_hashicorp-terraform_v1.8.0_v1.8.1/log.md"
+  },
+  {
+    "id": "django-trac",
+    "status": "ok",
+    "prs": 0,
+    "commits": 21,
+    "s": 2.33,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045106265_django-django_5.0.3_5.0.4/log.md"
+  },
+  {
+    "id": "pandas-backport",
+    "status": "ok",
+    "prs": 34,
+    "commits": 35,
+    "s": 2.57,
+    "tokens": 0,
+    "warnings": [
+      "COMMITS_WITHOUT_PR",
+      "UNKNOWN_PR_IN_NOTES"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045106308_pandas-dev-pandas_v2.2.1_v2.2.2/log.md"
+  },
+  {
+    "id": "svelte-monorepo",
+    "status": "ok",
+    "prs": 40,
+    "commits": 40,
+    "s": 1.7,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045107829_sveltejs-svelte_svelte-4.2.0_svelte-4.2.1/log.md"
+  },
+  {
+    "id": "pydantic-patch",
+    "status": "ok",
+    "prs": 16,
+    "commits": 16,
+    "s": 1.11,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045108125_pydantic-pydantic_v2.7.0_v2.7.1/log.md"
+  },
+  {
+    "id": "bad-tag-typo",
+    "status": "error",
+    "prs": 0,
+    "commits": 0,
+    "s": 0.49,
+    "tokens": 0,
+    "warnings": [],
+    "error": "tag '8.18' not found; did you mean 8.1.8, 8.5.1, 8.4.1?",
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045108270_pallets-click_8.1.7_8.18/log.md"
+  },
+  {
+    "id": "bad-swapped-tags",
+    "status": "ok",
+    "prs": 0,
+    "commits": 0,
+    "s": 0.55,
+    "tokens": 0,
+    "warnings": [
+      "TAGS_DIVERGE"
+    ],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045108596_pallets-click_8.1.8_8.1.7/log.md"
+  },
+  {
+    "id": "bad-same-tag",
+    "status": "ok",
+    "prs": 0,
+    "commits": 0,
+    "s": 0.71,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045108760_pallets-click_8.1.8_8.1.8/log.md"
+  },
+  {
+    "id": "bad-no-repo",
+    "status": "error",
+    "prs": 0,
+    "commits": 0,
+    "s": 0.17,
+    "tokens": 0,
+    "warnings": [],
+    "error": "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+    "log": "eval/results-v1/20261203-102101/runs/20261203T045108881_pallets-no-such-repo-xyz_1.0_2.0/log.md"
+  }
+]
