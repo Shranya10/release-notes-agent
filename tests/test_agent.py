@@ -137,6 +137,9 @@ def test_extract_prs_merge_and_squash():
     ("RLS: 2.2.2", True), ("4.19.2", True), ("Bump version from 18.2 to 18.3", True),
     ("Improved fix for open redirect allow list bypass", False),
     ("[5.0.x] Fixed #35336 -- Addressed crash", False), ("Fix linting issues", False),
+    ("release: bump version to 1.8.3", True), ("Bump for release", True), ("Prep for v2.0 release", True),
+    ("Prepare parser for release builds", False), ("Release 2.0 parser rewrite", False),
+    ("Bump deps for release testing", False),
 ])
 def test_housekeeping(s, expected):
     assert is_housekeeping(s) is expected
@@ -232,3 +235,60 @@ def test_merge_notes_groups_by_heading():
     assert md.startswith("Intro one.") and "Intro two" not in md
     assert md.index("### Features") < md.index("### Fixes")          # canonical section order
     assert md.count("### Fixes") == 1 and "- a (#1)" in md and "- c (#3)" in md
+
+
+# ------------------------------------- formats a real model may emit (external review)
+_TWO = [PR(12, "Fix x", "alice", "squash"), PR(13, "Add y", "bob", "squash")]
+
+
+@pytest.mark.parametrize("md", [
+    "- Fix x (#12)\n- Add y (#13)",                                     # no "by @author"
+    "- Fix x (#12) — @alice\n- Add y (#13) — @bob",                     # different separator
+    "- Fix x ([#12](https://github.com/o/r/pull/12)) by @alice\n- Add y (#13) by @bob",  # markdown link
+    "1. Fix x (#12) by @alice\n2. Add y (#13) by @bob",                 # numbered list
+    "* Fix x (#12) by @alice\n+ Add y (#13) by @bob",                   # other bullet markers
+    "- Fix x #12 by @alice\n- Add y #13 by @bob",                       # bare references
+])
+def test_recognised_formats_are_not_duplicated(tmp_path, md):
+    out, ok = verify_and_repair(md, _TWO, [], RunLog(tmp_path, "t"))
+    assert ok
+    assert out == md                                   # nothing appended, nothing removed
+    assert sorted(owned_refs(out)) == ["#12", "#13"]
+
+
+def test_repeated_item_is_removed_not_passed(tmp_path):
+    md = "- Fix x (#12) by @alice\n- Add y (#13) by @bob\n- Fix x again (#12) by @alice"
+    log = RunLog(tmp_path, "t")
+    out, ok = verify_and_repair(md, _TWO, [], log)
+    assert ok and owned_refs(out) == ["#12", "#13"] and "again" not in out
+    log.close("ok")
+    codes = [json.loads(l).get("code") for l in (log.dir / "events.jsonl").read_text().splitlines()]
+    assert "DUPLICATE_REF_REMOVED" in codes
+
+
+def test_commit_refs_in_backticks_and_long_shas(tmp_path):
+    c = Commit("abc1234" + "0" * 33, ["p"], "Ann", "", "Fix crash", "", True)
+    out, ok = verify_and_repair("- Fix crash (commit `abc1234000`) by Ann", [], [c], RunLog(tmp_path, "t"))
+    assert ok and owned_refs(out) == ["commit abc1234"]
+
+
+def test_prose_mentions_do_not_count(tmp_path):
+    md = "This release fixes #12 and adds #13.\n\n- Fix x (#12) by @alice\n- Add y (#13) by @bob"
+    out, ok = verify_and_repair(md, _TWO, [], RunLog(tmp_path, "t"))
+    assert ok and out == md
+
+
+def test_known_limitation_swapped_summaries_pass(tmp_path):
+    """Verify checks WHICH items are named, not whether each summary matches its item.
+    Documented as a limitation in the design doc; a word-overlap check is the next step."""
+    md = "- Add y (#12) by @alice\n- Fix x (#13) by @bob"
+    _, ok = verify_and_repair(md, _TWO, [], RunLog(tmp_path, "t"))
+    assert ok
+
+
+def test_repo_reference_cannot_escape_cache(tmp_path):
+    from relnotes.gitsource import RetrievalError, normalize_repo
+    for bad in ("https://example.com/../../etc", "https://example.com/a/./b", "a/.."):
+        with pytest.raises(RetrievalError):
+            normalize_repo(bad)
+    assert normalize_repo("https://github.com/pallets/click/")[1] == "github.com/pallets/click"

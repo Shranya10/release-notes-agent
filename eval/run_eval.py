@@ -1,6 +1,7 @@
 """Run the agent over eval/inputs.json and write one summary table.
 
     python eval/run_eval.py [--no-llm] [--only id1,id2] [--workers 4] [--out eval/results]
+    python eval/run_eval.py --recheck eval/results/<stamp>     # re-check saved runs only
 
 Runs execute in parallel (different repos share nothing; the same repo is
 serialised by the per-clone lock in gitsource). The LLM call is the rate-limited
@@ -21,23 +22,70 @@ from relnotes.__main__ import load_dotenv  # noqa: E402
 from relnotes.agent import RunInput, run  # noqa: E402
 
 
-def disk_check(run_dir: Path) -> str:
-    """Independent of the agent's own verify: diff notes.md on disk against the
-    item set the log says was retrieved. This is the check that exposed the v1 bug."""
-    notes = run_dir / "notes.md"
-    if not notes.exists():
-        return "-"
-    want: set[str] = set()
+# Written separately from relnotes.agent on purpose: this check must not share
+# the agent's bugs. Same rule as the outcome: every retrieved item is the subject
+# (the last reference) of exactly one list line, and no list line is about
+# anything else.
+_LIST_LINE = re.compile(r"^\s*(?:[-*+\u2022]|\d+[.)])\s+")
+_PAREN_REF = re.compile(r"\(\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
+_BARE_REF = re.compile(r"(#\d+|\bcommit\s+[0-9a-f]{7,40})\b", re.I)
+
+
+def _subject(line: str) -> str | None:
+    if not _LIST_LINE.match(line):
+        return None
+    refs = _PAREN_REF.findall(line) or _BARE_REF.findall(line)
+    if not refs:
+        return None
+    r = refs[-1].replace("`", "").lower()
+    return "commit " + r.split()[-1][:7] if r.startswith("commit") else r
+
+
+def expected_items(run_dir: Path) -> tuple[set[str], bool]:
+    """(items the run retrieved, complete?). New logs carry an 'items' event with the
+    full list; older logs only have a display line cut at 80 PRs / 40 commits."""
+    want, complete = set(), True
     for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines():
         e = json.loads(line)
+        if e["kind"] == "items":
+            return {f"#{n}" for n in e["prs"]} | {f"commit {h}" for h in e["direct"]}, True
         if e["kind"] == "step" and e["name"] in ("Retrieved item set", "Retrieved PR set"):
             prs_part, _, commits_part = e["detail"].partition("|")
             want |= {f"#{n}" for n in re.findall(r"#(\d+)", prs_part)}
             want |= {f"commit {h}" for h in re.findall(r"\b([0-9a-f]{7})\b", commits_part)}
-    text = notes.read_text(encoding="utf-8")
-    owned = set(re.findall(r"\((#\d+|commit [0-9a-f]{7})\)(?:\s+by\s|\s*$)", text, re.M))
-    missing = sorted(want - owned, key=str)
-    return "PASS" if not missing else f"FAIL missing {missing}"
+            complete = "…" not in e["detail"]
+    return want, complete
+
+
+def disk_check(run_dir: Path) -> str:
+    """Independent of the agent's own verify: check notes.md on disk against the
+    items the log says were retrieved. This is the check that exposed the v1 bug."""
+    notes = run_dir / "notes.md"
+    if not notes.exists():
+        return "-"
+    want, complete = expected_items(run_dir)
+    subjects = [r for r in map(_subject, notes.read_text(encoding="utf-8").splitlines()) if r]
+    seen = set(subjects)
+    problems = []
+    if missing := sorted(want - seen):
+        problems.append(f"missing {missing[:6]}{'…' if len(missing) > 6 else ''}")
+    if dupes := sorted({r for r in subjects if subjects.count(r) > 1}):
+        problems.append(f"duplicated {dupes[:6]}{'…' if len(dupes) > 6 else ''} ({len(dupes)})")
+    if extra := sorted(seen - want) if complete else []:
+        problems.append(f"unexpected {extra[:6]}")
+    verdict = "PASS" if not problems else "FAIL " + "; ".join(problems)
+    return verdict + ("" if complete else " (old log: only the first 80 PRs checked)")
+
+
+def recheck(results_dir: Path) -> int:
+    """Re-run the on-disk check over saved runs, without running the agent again."""
+    runs = sorted((results_dir / "runs").glob("*/"))
+    if not runs:
+        print(f"no runs under {results_dir}")
+        return 1
+    for d in runs:
+        print(f"{d.name[19:][:48]:48}  {disk_check(d)}")
+    return 0
 
 
 def warnings_of(run_dir: Path) -> list[str]:
@@ -59,7 +107,10 @@ def main() -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="eval/results")
+    ap.add_argument("--recheck", metavar="RESULTS_DIR", help="only re-check saved runs, e.g. eval/results/20261203-160047")
     a = ap.parse_args()
+    if a.recheck:
+        return recheck(Path(a.recheck))
     cases = json.loads(Path("eval/inputs.json").read_text(encoding="utf-8"))
     if a.only:
         keep = set(a.only.split(","))

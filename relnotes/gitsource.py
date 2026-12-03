@@ -59,8 +59,11 @@ def normalize_repo(repo: str) -> tuple[str, str]:
     else:
         raise RetrievalError(f"not a repository reference: {repo!r} (use owner/name or an https URL)")
     url = url.removesuffix("/").removesuffix(".git")
-    key = re.sub(r"^https?://", "", url)
-    return url, key
+    parts = [p for p in re.sub(r"^[a-z]+://", "", url).split("/") if p]
+    if any(p in (".", "..") for p in parts):
+        # the key becomes a folder under the clone cache; '..' would escape it (external review)
+        raise RetrievalError(f"not a repository reference: {repo!r} ('..' is not allowed)")
+    return url, "/".join(parts)
 
 
 class GitSource:
@@ -122,6 +125,8 @@ class GitSource:
     def fetch_repo(self, repo: str) -> dict:
         url, key = normalize_repo(repo)
         path = self.cache / (key + ".git")
+        if not path.resolve().is_relative_to(self.cache.resolve()):
+            raise RetrievalError(f"refusing to write outside the clone cache: {path}")
 
         def go():
             with self._repo_lock(path):
@@ -221,14 +226,19 @@ def extract_prs(commits: list[Commit]) -> tuple[dict[int, PR], list[Commit]]:
 HOUSEKEEPING_RE = re.compile(r"""^(\[[^\]]+\]\s*)?[^\w\[]*(
      v?\d+(\.\d+)+\S*\s*$                                   # bare version: '4.19.2', 'v2.32.0'
    | go\d+(\.\d+)+\s*$                                       # 'go1.22.1'
-   | (release|bump|bumped|prepare|prep)\b.*\b(version|release)\b
-   | release\s+(version\s+)?v?\d
+   | (release:\s*)?bump(ed)?\s+(the\s+)?version\b              # 'Bump version to 1.8.3', 'Bumped version for 5.0.4 release.'
+   | bump(ed)?\s+(for|to)\s+(release|v?\d[\w.-]*)\s*\.?\s*$    # 'Bump for release' (whole subject)
+   | (prepare|prep)\s+(for\s+)?(the\s+)?(next\s+)?(release|v?\d[\w.-]*)(\s+release)?\s*\.?\s*$
+   | release\s+(version\s+)?v?\d[\w.-]*\s*\.?\s*$             # 'Release version 0.110.1' (whole subject)
    | rls:?\s+\S+\s*$                                          # 'RLS: 2.2.2'
    | release\s+commit\s+for
    | updated?\s+(changelog|changes|history|release\s+notes|news)
    | added\s+release\s+date
    | release-procedure
  )""", re.I | re.X)
+# v2 had '(release|bump|prepare|…)\b.*\b(version|release)\b', which also swallowed
+# real changes such as 'Prepare parser for release builds' (external review).
+# Phrases that could hide a change are now matched only as the whole subject.
 
 
 def is_housekeeping(subject: str) -> bool:

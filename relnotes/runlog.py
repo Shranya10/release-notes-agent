@@ -3,8 +3,9 @@
 Design rules
 - Every event is appended as one JSON line the moment it happens, so a crash
   still leaves a readable log up to the crash.
-- Writes go through one lock: tool calls run in a thread pool, and interleaved
-  half-lines would make the log unreadable.
+- Writes go through one lock. Within one run the steps are sequential, but the
+  LLM client's rate-limit callback and any future parallel tool calls may write
+  from other threads, and interleaved half-lines would make the log unreadable.
 - Secrets never reach this module: callers pass inputs without headers/tokens,
   and `_scrub` masks anything that still looks like a credential.
 """

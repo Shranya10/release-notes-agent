@@ -34,10 +34,15 @@ Rules:
 - Start with a 1-2 sentence plain-language highlight of the release. No other prose.
 Output Markdown only."""
 
-# The reference that OWNS a bullet is the last one on the line, right before " by ".
-# v1 matched every "(#N)" anywhere on a line, including inside titles such as
-# 'Revert "Fix X (#57796)" (#57907)', and deleted valid lines (docs/phase2.md).
-OWNED_REF = re.compile(r"\((#\d+|commit [0-9a-f]{7,40})\)\s+by\s+\S.*$")
+# Which item a bullet line is about = the LAST reference on the line.
+# v1 matched every "(#N)" anywhere, including inside titles such as
+# 'Revert "Fix X (#57796)" (#57907)', and deleted valid lines (docs/phase2.md §1).
+# v2 required the exact tail "(#N) by @author", so "- Fix x (#12)", "1. …",
+# "([#12](url))" or "— @alice" were not recognised and got appended a second
+# time while the run said ok (external review; docs/phase2.md §6).
+BULLET = re.compile(r"^\s*(?:[-*+\u2022]|\d+[.)])\s+")
+REF_IN_PARENS = re.compile(r"\(\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
+REF_BARE = re.compile(r"(#\d+|\bcommit\s+[0-9a-f]{7,40})\b", re.I)
 
 
 @dataclass
@@ -162,7 +167,9 @@ def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = No
                  (time.perf_counter() - t) * 1000)
         if house:
             log.event("step", name="Skipped housekeeping commits",
-                      detail="; ".join(f"{c.sha[:7]} {c.subject[:60]}" for c in house[:15]))
+                      detail="; ".join(f"{c.sha[:7]} {c.subject[:60]}" for c in house[:15])
+                             + (f" … (+{len(house) - 15}; full list in events.jsonl)" if len(house) > 15 else ""))
+            log.event("housekeeping", skipped=[f"{c.sha[:7]} {c.subject}" for c in house])
         if direct:
             log.event("warning", code="DIRECT_COMMITS",
                       message=f"PR coverage of the release line is {coverage:.0%}; "
@@ -173,6 +180,9 @@ def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = No
                   detail=f"{len(ordered)} PRs: " + ", ".join(f"#{p.number}" for p in ordered[:80])
                          + (" …" if len(ordered) > 80 else "")
                          + f" | {len(direct)} direct commits: " + ", ".join(c.sha[:7] for c in direct[:40]))
+        # The full set, as data: the eval's on-disk check reads this (it used to
+        # parse the line above, which stops at 80 PRs; fastapi has 170).
+        log.event("items", prs=[p.number for p in ordered], direct=[c.sha[:7] for c in direct])
 
         log.event("step", name="5. Write release notes")
         md = write_with_llm(llm, inp, ordered, direct, log) if (ordered or direct) and llm else None
@@ -290,15 +300,23 @@ def write_with_llm(llm: LLMConfig, inp: RunInput, prs: list[PR], direct: list[Co
     return merge_notes(texts)
 
 
+def _norm(ref: str) -> str:
+    ref = ref.replace("`", "").lower()
+    if ref.startswith("commit"):
+        return "commit " + ref.split()[-1][:7]
+    return ref
+
+
+def owned_ref(line: str) -> str | None:
+    """The item a list line is about: its last parenthesised reference, else its last bare one."""
+    if not BULLET.match(line):
+        return None
+    found = REF_IN_PARENS.findall(line) or REF_BARE.findall(line)
+    return _norm(found[-1]) if found else None
+
+
 def owned_refs(md: str) -> list[str]:
-    """The reference each bullet line ends with, e.g. '#123' or 'commit abc1234'."""
-    refs = []
-    for line in md.splitlines():
-        if line.lstrip().startswith(("- ", "* ")):
-            m = OWNED_REF.search(line)
-            if m:
-                refs.append(m.group(1))
-    return refs
+    return [r for r in map(owned_ref, md.splitlines()) if r]
 
 
 def _check(md: str, want: set[str]) -> tuple[list[str], list[str], list[str]]:
@@ -309,21 +327,37 @@ def _check(md: str, want: set[str]) -> tuple[list[str], list[str], list[str]]:
 
 
 def verify_and_repair(md: str, prs: list[PR], direct: list[Commit], log: RunLog) -> tuple[str, bool]:
-    """Guarantee the outcome, then re-check the text we actually return."""
+    """Guarantee the outcome (each item on exactly one bullet, nothing else), then
+    re-check the text we actually return."""
     want = {ref_of_pr(p.number) for p in prs} | {ref_of_commit(c) for c in direct}
     missing, extra, dupes = _check(md, want)
     log.event("verify", pass_=1, expected=len(want), missing=missing, unexpected=extra, duplicated=dupes)
-    if extra:
-        log.event("warning", code="UNKNOWN_REF_IN_NOTES",
-                  message=f"bullets owned by refs outside the range: {extra}; removing them")
-        md = "\n".join(l for l in md.splitlines()
-                       if not (l.lstrip().startswith(("- ", "* ")) and (m := OWNED_REF.search(l)) and m.group(1) in extra))
+    if extra or dupes:
+        kept, seen, removed_extra, removed_dupe = [], set(), [], []
+        for line in md.splitlines():
+            ref = owned_ref(line)
+            if ref and ref not in want:
+                removed_extra.append(ref)
+                continue
+            if ref and ref in seen:
+                removed_dupe.append(ref)
+                continue
+            if ref:
+                seen.add(ref)
+            kept.append(line)
+        md = "\n".join(kept)
+        if removed_extra:
+            log.event("warning", code="UNKNOWN_REF_IN_NOTES",
+                      message=f"removed {len(removed_extra)} bullets about items outside the range: {sorted(set(removed_extra))}")
+        if removed_dupe:
+            log.event("warning", code="DUPLICATE_REF_REMOVED",
+                      message=f"removed {len(removed_dupe)} repeated bullets: {sorted(set(removed_dupe))}")
     if missing:
         log.event("warning", code="ITEM_MISSING_FROM_NOTES", message=f"writer dropped {len(missing)} items; appending them")
         by = {ref_of_pr(p.number): bullet_pr(p) for p in prs} | {ref_of_commit(c): bullet_commit(c) for c in direct}
         md = md.rstrip() + "\n\n### Other\n\n" + "\n".join(by[r] for r in missing) + "\n"
     # v1 trusted its first pass and logged "missing: []" for notes that were missing a PR.
-    missing, extra, _ = _check(md, want)
-    ok = not missing and not extra
-    log.event("verify", pass_=2, expected=len(want), missing=missing, unexpected=extra, ok=ok)
+    missing, extra, dupes = _check(md, want)
+    ok = not missing and not extra and not dupes
+    log.event("verify", pass_=2, expected=len(want), missing=missing, unexpected=extra, duplicated=dupes, ok=ok)
     return md, ok

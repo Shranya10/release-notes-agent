@@ -121,3 +121,53 @@ releases passed the on-disk check, but the logs showed three things.
 
 Cost: 15 successful calls used 45,892 tokens (about 3,060 per release); a
 model-written run took 4–27 s against about 2 s without the model.
+
+## 6. Second verify bug (found by an external review, confirmed by reproduction)
+
+**Symptom.** A reviewer fed `verify_and_repair` other bullet formats a model
+might produce. Reproduced on the previous code (commit c7ba554) with two PRs:
+
+| Model output | Old result |
+|---|---|
+| `- Fix x (#12)` (no "by") | `ok=True`, #12 on 2 lines |
+| `- Fix x (#12) — @alice` | `ok=True`, #12 on 2 lines |
+| `- Fix x ([#12](url)) by @alice` | `ok=True`, #12 on 2 lines |
+| `1. Fix x (#12) by @alice` | `ok=True`, #12 on 2 lines |
+| the same PR listed twice | `ok=True`, #12 on 2 lines |
+
+**Root cause.** The §1 fix defined a bullet's item as the reference immediately
+before ` by `, and only for `- ` / `* ` lines. Anything else looked "missing",
+was appended a second time, and pass 2 counted duplicates without failing.
+The independent eval check had the same blind spot (same tail pattern) and
+read the retrieved set from a display line cut at 80 PRs (fastapi has 170).
+
+**Did it happen in the real-model runs?** Not on click: `ascii()` on its notes
+showed each "dropped" item on exactly one line, so the model really omitted
+them. For the other runs, `python eval/run_eval.py --recheck <results dir>`
+re-checks saved notes for duplicates with the new rule. *[result of the recheck
+on the Windows Groq run goes here]*
+
+**Fix.** A list line (`-`, `*`, `+`, `•`, `1.`, `1)`) is about its last
+reference in parentheses, `(#N)`, `([#N](url))`, `(commit abc1234)`, else its
+last bare `#N`. Repair removes bullets about foreign items and repeated
+bullets (logged `DUPLICATE_REF_REMOVED`), appends missing ones, and pass 2
+fails on missing, foreign **or duplicated** items. The run logs an `items`
+event with the full lists; the eval check reads it, is written separately from
+the agent, and fails on missing, duplicated or unexpected items. 13 new tests:
+one per format above, duplicates, prose mentions, and the checker on a 170-PR release.
+
+**Rejected.** *Asking the model harder for the exact format:* helps, but the
+guard must not depend on the model obeying. *Parsing the model's output as
+structured JSON:* robust to format, but loses Markdown the model writes and
+fails whole on one bad character; kept free text plus a tolerant parser.
+
+**Known limitation.** Verify checks which items are named, not whether each
+summary describes its item: swapped summaries pass (pinned by
+`test_known_limitation_swapped_summaries_pass`). Next step: word overlap
+between each bullet and its PR title.
+
+**Same review, smaller fixes.** Housekeeping patterns that could hide a real
+change ("Prepare parser for release builds") now match only whole subjects;
+on all 21 releases the skipped set is unchanged (194 subjects), and every
+skipped commit is now logged in full. A repo reference containing `..` is
+refused, and the clone path must stay inside the cache.
