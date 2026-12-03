@@ -127,15 +127,19 @@ class GitSource:
             with self._repo_lock(path):
                 if (path / "HEAD").exists():
                     self.git_dir = path
-                    self._git("fetch", "--quiet", "--tags", "--force", "origin")
+                    self._git("-c", "credential.helper=", "fetch", "--quiet", "--tags", "--force", "origin")
                     action = "fetch"
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     self.git_dir = None
                     try:
-                        self._git("clone", "--quiet", "--bare", "--filter=tree:0", url, str(path))
+                        # credential.helper= : public repos need no login; without this, Git Credential
+                        # Manager on Windows answers a missing repo with a sign-in window (eval log, Windows run).
+                        self._git("-c", "credential.helper=", "clone", "--quiet", "--bare", "--filter=tree:0",
+                                  url, str(path))
                     except RetrievalError as e:
-                        if "Username" in str(e) or "not found" in str(e).lower():
+                        msg = str(e).lower()
+                        if any(k in msg for k in ("username", "not found", "authentication failed", "terminal prompts disabled")):
                             raise RetrievalError(f"repository {url} not found (or private: only public repos are supported)") from e
                         raise
                     self.git_dir = path
