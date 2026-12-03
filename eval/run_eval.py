@@ -27,7 +27,7 @@ from relnotes.agent import RunInput, run  # noqa: E402
 # (the last reference) of exactly one list line, and no list line is about
 # anything else.
 _LIST_LINE = re.compile(r"^\s*(?:[-*+\u2022]|\d+[.)])\s+")
-_PAREN_REF = re.compile(r"\(\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
+_PAREN_REF = re.compile(r"\(\s*(?:PR|pull\s+request|pull)?\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
 _BARE_REF = re.compile(r"(#\d+|\bcommit\s+[0-9a-f]{7,40})\b", re.I)
 
 

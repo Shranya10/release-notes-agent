@@ -141,15 +141,26 @@ was appended a second time, and pass 2 counted duplicates without failing.
 The independent eval check had the same blind spot (same tail pattern) and
 read the retrieved set from a display line cut at 80 PRs (fastapi has 170).
 
-**Did it happen in the real-model runs?** Not on click: `ascii()` on its notes
-showed each "dropped" item on exactly one line, so the model really omitted
-them. For the other runs, `python eval/run_eval.py --recheck <results dir>`
-re-checks saved notes for duplicates with the new rule. *[result of the recheck
-on the Windows Groq run goes here]*
+**Did it happen in the real-model runs? Yes, on pandas.** `--recheck` on the
+saved Windows/Groq eval (`eval/results/20261203-160047`, gpt-oss-120b):
+20 of 21 PASS, and pandas **FAIL duplicated (33)**. `ascii()` on #57692 shows
+the two lines:
+
+```
+'- Fix CI issue with calamine typing (PR #57692) by @Marco Edward Gorelli  '
+'- Backport PR #57689 on branch 2.2.x (CI: fix ci (calamine typing)) (#57692) by @Marco Edward Gorelli'
+```
+
+The model wrote `(PR #57692)`; v2's verify did not recognise it, called 33
+items missing, appended them again and logged `ok`. So the run's
+`ITEM_MISSING_FROM_NOTES` there meant "unrecognised", not "dropped". On click
+it really was dropped: `ascii()` showed each item once.
 
 **Fix.** A list line (`-`, `*`, `+`, `•`, `1.`, `1)`) is about its last
-reference in parentheses, `(#N)`, `([#N](url))`, `(commit abc1234)`, else its
-last bare `#N`. Repair removes bullets about foreign items and repeated
+reference in parentheses, `(#N)`, `(PR #N)`, `([#N](url))`, `(commit abc1234)`,
+else its last bare `#N`. (The first version of this fix missed `(PR #N)`: on
+`Revert … (#57796) (PR #57907)` it would pick #57796. Found by reading the real
+output above; a test now pins it.) Repair removes bullets about foreign items and repeated
 bullets (logged `DUPLICATE_REF_REMOVED`), appends missing ones, and pass 2
 fails on missing, foreign **or duplicated** items. The run logs an `items`
 event with the full lists; the eval check reads it, is written separately from

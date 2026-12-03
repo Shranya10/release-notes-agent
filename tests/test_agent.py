@@ -248,6 +248,7 @@ _TWO = [PR(12, "Fix x", "alice", "squash"), PR(13, "Add y", "bob", "squash")]
     "1. Fix x (#12) by @alice\n2. Add y (#13) by @bob",                 # numbered list
     "* Fix x (#12) by @alice\n+ Add y (#13) by @bob",                   # other bullet markers
     "- Fix x #12 by @alice\n- Add y #13 by @bob",                       # bare references
+    "- Fix x (PR #12) by @alice\n- Add y (PR #13) by @bob",             # gpt-oss-120b on pandas, real run
 ])
 def test_recognised_formats_are_not_duplicated(tmp_path, md):
     out, ok = verify_and_repair(md, _TWO, [], RunLog(tmp_path, "t"))
@@ -292,3 +293,12 @@ def test_repo_reference_cannot_escape_cache(tmp_path):
         with pytest.raises(RetrievalError):
             normalize_repo(bad)
     assert normalize_repo("https://github.com/pallets/click/")[1] == "github.com/pallets/click"
+
+
+def test_pr_prefixed_ref_wins_over_ref_in_title(tmp_path):
+    """Real Groq output shape: a title that cites another PR, then '(PR #N)'.
+    Preferring any bracketed ref would pick #57796 and delete a valid line."""
+    prs = [PR(57907, 'Revert "Fix Tempita (#57796)"', "bot", "squash")]
+    md = '- Revert the Tempita fix (#57796) (PR #57907) by @bot'
+    out, ok = verify_and_repair(md, prs, [], RunLog(tmp_path, "t"))
+    assert ok and out == md

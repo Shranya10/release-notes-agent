@@ -39,9 +39,10 @@ Output Markdown only."""
 # 'Revert "Fix X (#57796)" (#57907)', and deleted valid lines (docs/phase2.md §1).
 # v2 required the exact tail "(#N) by @author", so "- Fix x (#12)", "1. …",
 # "([#12](url))" or "— @alice" were not recognised and got appended a second
-# time while the run said ok (external review; docs/phase2.md §6).
+# time while the run said ok (external review; docs/phase2.md §6). The Groq run
+# on pandas wrote "(PR #57692)": that form is recognised too.
 BULLET = re.compile(r"^\s*(?:[-*+\u2022]|\d+[.)])\s+")
-REF_IN_PARENS = re.compile(r"\(\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
+REF_IN_PARENS = re.compile(r"\(\s*(?:PR|pull\s+request|pull)?\s*\[?`?(#\d+|commit\s+`?[0-9a-f]{7,40})`?\]?(?:\([^)\s]*\))?\s*\)", re.I)
 REF_BARE = re.compile(r"(#\d+|\bcommit\s+[0-9a-f]{7,40})\b", re.I)
 
 
