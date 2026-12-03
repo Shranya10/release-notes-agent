@@ -28,13 +28,13 @@ def disk_check(run_dir: Path) -> str:
     if not notes.exists():
         return "-"
     want: set[str] = set()
-    for line in (run_dir / "events.jsonl").read_text().splitlines():
+    for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines():
         e = json.loads(line)
         if e["kind"] == "step" and e["name"] in ("Retrieved item set", "Retrieved PR set"):
             prs_part, _, commits_part = e["detail"].partition("|")
             want |= {f"#{n}" for n in re.findall(r"#(\d+)", prs_part)}
             want |= {f"commit {h}" for h in re.findall(r"\b([0-9a-f]{7})\b", commits_part)}
-    text = notes.read_text()
+    text = notes.read_text(encoding="utf-8")
     owned = set(re.findall(r"\((#\d+|commit [0-9a-f]{7})\)(?:\s+by\s|\s*$)", text, re.M))
     missing = sorted(want - owned, key=str)
     return "PASS" if not missing else f"FAIL missing {missing}"
@@ -42,7 +42,7 @@ def disk_check(run_dir: Path) -> str:
 
 def warnings_of(run_dir: Path) -> list[str]:
     out = []
-    for line in (run_dir / "events.jsonl").read_text().splitlines():
+    for line in (run_dir / "events.jsonl").read_text(encoding="utf-8").splitlines():
         e = json.loads(line)
         if e["kind"] == "warning":
             out.append(e["code"])
@@ -50,6 +50,9 @@ def warnings_of(run_dir: Path) -> list[str]:
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     load_dotenv()
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-llm", action="store_true")
@@ -57,7 +60,7 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="eval/results")
     a = ap.parse_args()
-    cases = json.loads(Path("eval/inputs.json").read_text())
+    cases = json.loads(Path("eval/inputs.json").read_text(encoding="utf-8"))
     if a.only:
         keep = set(a.only.split(","))
         cases = [c for c in cases if c["id"] in keep]
@@ -81,7 +84,7 @@ def main() -> int:
     with ThreadPoolExecutor(a.workers) as pool:
         rows = list(pool.map(one, cases))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "summary.json").write_text(json.dumps(rows, indent=2))
+    (out_dir / "summary.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     print(f"{'id':22} {'status':7} {'prs':>4} {'direct':>6} {'commits':>7} {'cover':>5} {'secs':>5} {'tokens':>6}  "
           f"{'notes check':12} warnings / error")
     for r in rows:

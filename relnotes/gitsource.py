@@ -8,7 +8,6 @@ or land on disk, because release notes need messages, not code.
 from __future__ import annotations
 
 import difflib
-import fcntl
 import os
 import re
 import subprocess
@@ -86,12 +85,28 @@ class GitSource:
         """Two runs on the same repo must not fetch into one clone at once."""
         lock = path.with_suffix(".lock")
         lock.parent.mkdir(parents=True, exist_ok=True)
-        with open(lock, "w") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+        with open(lock, "a+") as fh:
+            if os.name == "nt":                      # Windows: lock byte 0, retrying until free
+                import msvcrt
+                while True:
+                    try:
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.2)
+                try:
+                    yield
+                finally:
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh, fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(fh, fcntl.LOCK_UN)
 
     def _timed(self, name: str, inp: dict, fn, summarize=lambda x: x):
         t = time.perf_counter()

@@ -12,7 +12,7 @@ from .agent import RunInput, run
 def load_dotenv(path: Path = Path(".env")) -> None:
     if not path.exists():
         return
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
@@ -20,6 +20,9 @@ def load_dotenv(path: Path = Path(".env")) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):      # Windows consoles: don't crash on emoji in titles
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     load_dotenv()
     ap = argparse.ArgumentParser(prog="relnotes", description="Release notes for every PR merged between two tags.")
     ap.add_argument("repo", help="owner/name, e.g. pallets/click")
