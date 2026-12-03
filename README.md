@@ -45,6 +45,7 @@ relnotes/
   runlog.py     thread-safe event log, secret scrubbing, Markdown rendering
 eval/           inputs.json, run_eval.py, results-v1/ and results-v2/ summaries
 docs/phase2.md  the bug trail and the log evidence behind the feature
+docs/video-script.md  a 3:45 shot list for the demo video
 tests/
 ```
 
