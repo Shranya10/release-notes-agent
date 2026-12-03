@@ -81,8 +81,18 @@ def main() -> int:
         except Exception as e:  # a crash is a result too
             return {"id": c["id"], "status": "crash", "error": repr(e), "s": round(time.perf_counter() - t, 2)}
 
+    print(f"running {len(cases)} cases with {a.workers} workers; first runs clone each repo, so they are slow", flush=True)
+    done = 0
+
+    def one_progress(c):
+        nonlocal done
+        r = one(c)
+        done += 1
+        print(f"  [{done}/{len(cases)}] {r['id']}: {r['status']} {r.get('check', '')} ({r['s']}s)", flush=True)
+        return r
+
     with ThreadPoolExecutor(a.workers) as pool:
-        rows = list(pool.map(one, cases))
+        rows = list(pool.map(one_progress, cases))
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "summary.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     print(f"{'id':22} {'status':7} {'prs':>4} {'direct':>6} {'commits':>7} {'cover':>5} {'secs':>5} {'tokens':>6}  "
