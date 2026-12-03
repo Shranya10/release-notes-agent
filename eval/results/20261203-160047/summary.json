@@ -1,0 +1,402 @@
+[
+  {
+    "id": "click-merge-mix",
+    "status": "ok",
+    "prs": 25,
+    "direct": 15,
+    "commits": 84,
+    "coverage": 0.61,
+    "check": "PASS",
+    "s": 8.84,
+    "tokens": 4480,
+    "warnings": [
+      "DIRECT_COMMITS"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103047294_pallets-click_8.1.7_8.1.8\\log.md"
+  },
+  {
+    "id": "flask-patch",
+    "status": "ok",
+    "prs": 5,
+    "direct": 11,
+    "commits": 25,
+    "coverage": 0.28,
+    "check": "PASS",
+    "s": 8.29,
+    "tokens": 2713,
+    "warnings": [
+      "TAGS_DIVERGE",
+      "DIRECT_COMMITS"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103056134_pallets-flask_3.0.0_3.0.1\\log.md"
+  },
+  {
+    "id": "requests-minor",
+    "status": "ok",
+    "prs": 61,
+    "direct": 1,
+    "commits": 128,
+    "coverage": 0.97,
+    "check": "PASS",
+    "s": 9.0,
+    "tokens": 5344,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103104448_psf-requests_v2.31.0_v2.32.0\\log.md"
+  },
+  {
+    "id": "fastapi-squash",
+    "status": "ok",
+    "prs": 170,
+    "direct": 0,
+    "commits": 341,
+    "coverage": 0.5,
+    "check": "PASS",
+    "s": 123.24,
+    "tokens": 15321,
+    "warnings": [
+      "LLM_RATE_LIMITED",
+      "LLM_RATE_LIMITED",
+      "LLM_RATE_LIMITED",
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103113466_fastapi-fastapi_0.110.0_0.110.1\\log.md"
+  },
+  {
+    "id": "httpx-two-patches",
+    "status": "ok",
+    "prs": 34,
+    "direct": 0,
+    "commits": 34,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 30.14,
+    "tokens": 4174,
+    "warnings": [
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103316708_encode-httpx_0.27.0_0.27.2\\log.md"
+  },
+  {
+    "id": "express-security",
+    "status": "ok",
+    "prs": 0,
+    "direct": 4,
+    "commits": 6,
+    "coverage": 0.0,
+    "check": "PASS",
+    "s": 22.13,
+    "tokens": 1430,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103346857_expressjs-express_4.19.0_4.19.2\\log.md"
+  },
+  {
+    "id": "poetry-backports",
+    "status": "ok",
+    "prs": 13,
+    "direct": 14,
+    "commits": 28,
+    "coverage": 0.46,
+    "check": "PASS",
+    "s": 49.7,
+    "tokens": 4115,
+    "warnings": [
+      "DIRECT_COMMITS"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103408985_python-poetry-poetry_1.8.2_1.8.3\\log.md"
+  },
+  {
+    "id": "ruff-fast-cadence",
+    "status": "ok",
+    "prs": 11,
+    "direct": 0,
+    "commits": 11,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 8.29,
+    "tokens": 2206,
+    "warnings": [],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103458692_astral-sh-ruff_v0.4.0_v0.4.1\\log.md"
+  },
+  {
+    "id": "pip-minor",
+    "status": "ok",
+    "prs": 88,
+    "direct": 1,
+    "commits": 353,
+    "coverage": 0.98,
+    "check": "PASS",
+    "s": 23.09,
+    "tokens": 5894,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "LLM_RATE_LIMITED",
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103506996_pypa-pip_24.0_24.1\\log.md"
+  },
+  {
+    "id": "numpy-backport",
+    "status": "ok",
+    "prs": 21,
+    "direct": 0,
+    "commits": 45,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 29.85,
+    "tokens": 3450,
+    "warnings": [
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103530104_numpy-numpy_v1.26.3_v1.26.4\\log.md"
+  },
+  {
+    "id": "go-gerrit",
+    "status": "ok",
+    "prs": 0,
+    "direct": 19,
+    "commits": 20,
+    "coverage": 0.0,
+    "check": "PASS",
+    "s": 22.81,
+    "tokens": 3124,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103559969_golang-go_go1.22.0_go1.22.1\\log.md"
+  },
+  {
+    "id": "curl-closes",
+    "status": "ok",
+    "prs": 0,
+    "direct": 0,
+    "commits": 1,
+    "coverage": 0.0,
+    "check": "PASS",
+    "s": 2.62,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103622798_curl-curl_curl-8_7_0_curl-8_7_1\\log.md"
+  },
+  {
+    "id": "k8s-cherrypick",
+    "status": "ok",
+    "prs": 10,
+    "direct": 0,
+    "commits": 23,
+    "coverage": 0.82,
+    "check": "PASS",
+    "s": 17.95,
+    "tokens": 1854,
+    "warnings": [],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103625414_kubernetes-kubernetes_v1.30.0_v1.30.1\\log.md"
+  },
+  {
+    "id": "react-big-range",
+    "status": "ok",
+    "prs": 4,
+    "direct": 5,
+    "commits": 10,
+    "coverage": 0.4,
+    "check": "PASS",
+    "s": 11.36,
+    "tokens": 1682,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103643376_facebook-react_v18.2.0_v18.3.0\\log.md"
+  },
+  {
+    "id": "tokio-prefixed-tags",
+    "status": "ok",
+    "prs": 68,
+    "direct": 0,
+    "commits": 68,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 30.5,
+    "tokens": 5571,
+    "warnings": [
+      "LLM_RATE_LIMITED",
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103654758_tokio-rs-tokio_tokio-1.37.0_tokio-1.38.0\\log.md"
+  },
+  {
+    "id": "deno-patch",
+    "status": "ok",
+    "prs": 14,
+    "direct": 0,
+    "commits": 14,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 47.04,
+    "tokens": 1924,
+    "warnings": [
+      "LLM_RATE_LIMITED",
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103725276_denoland-deno_v1.42.0_v1.42.1\\log.md"
+  },
+  {
+    "id": "terraform-backport",
+    "status": "ok",
+    "prs": 8,
+    "direct": 1,
+    "commits": 25,
+    "coverage": 0.57,
+    "check": "PASS",
+    "s": 68.26,
+    "tokens": 1952,
+    "warnings": [
+      "DIRECT_COMMITS",
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103812343_hashicorp-terraform_v1.8.0_v1.8.1\\log.md"
+  },
+  {
+    "id": "django-trac",
+    "status": "ok",
+    "prs": 0,
+    "direct": 19,
+    "commits": 21,
+    "coverage": 0.0,
+    "check": "PASS",
+    "s": 12.5,
+    "tokens": 3312,
+    "warnings": [
+      "DIRECT_COMMITS"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103920610_django-django_5.0.3_5.0.4\\log.md"
+  },
+  {
+    "id": "pandas-backport",
+    "status": "ok",
+    "prs": 34,
+    "direct": 0,
+    "commits": 35,
+    "coverage": 0.97,
+    "check": "PASS",
+    "s": 9.97,
+    "tokens": 4701,
+    "warnings": [
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103933142_pandas-dev-pandas_v2.2.1_v2.2.2\\log.md"
+  },
+  {
+    "id": "svelte-monorepo",
+    "status": "ok",
+    "prs": 40,
+    "direct": 0,
+    "commits": 40,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 31.32,
+    "tokens": 3827,
+    "warnings": [
+      "LLM_RATE_LIMITED",
+      "ITEM_MISSING_FROM_NOTES"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T103943116_sveltejs-svelte_svelte-4.2.0_svelte-4.2.1\\log.md"
+  },
+  {
+    "id": "pydantic-patch",
+    "status": "ok",
+    "prs": 16,
+    "direct": 0,
+    "commits": 16,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 20.03,
+    "tokens": 2293,
+    "warnings": [
+      "LLM_RATE_LIMITED"
+    ],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T104014449_pydantic-pydantic_v2.7.0_v2.7.1\\log.md"
+  },
+  {
+    "id": "bad-tag-typo",
+    "status": "error",
+    "prs": 0,
+    "direct": "-",
+    "commits": 0,
+    "coverage": "-",
+    "check": "-",
+    "s": 1.67,
+    "tokens": 0,
+    "warnings": [],
+    "error": "tag '8.18' not found; did you mean 8.1.8, 8.5.1, 8.4.1?",
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T104034486_pallets-click_8.1.7_8.18\\log.md"
+  },
+  {
+    "id": "bad-swapped-tags",
+    "status": "error",
+    "prs": 0,
+    "direct": "-",
+    "commits": 0,
+    "coverage": "-",
+    "check": "-",
+    "s": 1.69,
+    "tokens": 0,
+    "warnings": [],
+    "error": "8.1.7 is older than 8.1.8 (range is empty, 84 commits the other way): did you swap the tags?",
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T104036170_pallets-click_8.1.8_8.1.7\\log.md"
+  },
+  {
+    "id": "bad-same-tag",
+    "status": "ok",
+    "prs": 0,
+    "direct": 0,
+    "commits": 0,
+    "coverage": 1.0,
+    "check": "PASS",
+    "s": 2.04,
+    "tokens": 0,
+    "warnings": [],
+    "error": null,
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T104037875_pallets-click_8.1.8_8.1.8\\log.md"
+  },
+  {
+    "id": "bad-no-repo",
+    "status": "error",
+    "prs": 0,
+    "direct": "-",
+    "commits": 0,
+    "coverage": "-",
+    "check": "-",
+    "s": 0.84,
+    "tokens": 0,
+    "warnings": [],
+    "error": "repository https://github.com/pallets/no-such-repo-xyz not found (or private: only public repos are supported)",
+    "log": "eval\\results\\20261203-160047\\runs\\20261203T104039924_pallets-no-such-repo-xyz_1.0_2.0\\log.md"
+  }
+]
