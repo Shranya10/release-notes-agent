@@ -1,35 +1,42 @@
 """The agent: input -> plan -> retrieval -> reasoning (LLM) -> verified output.
 
-Outcome (checkable): given a GitHub repository and two tags, produce Markdown
-release notes that name every pull request merged between the two tags, each
-as "(#number)", and name no PR outside that range.
+Outcome (checkable): given a public Git repository and two tags, produce
+Markdown release notes that name every pull request merged between the two
+tags as "(#number)" and every other non-housekeeping change on the release
+line as "(commit abc1234)", and name nothing outside that range.
 """
 from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import time
-
-from .gitsource import PR, GitSource, RetrievalError, extract_prs
+from .gitsource import PR, Commit, GitSource, RetrievalError, direct_commits, extract_prs
 from .llm import LLMConfig, LLMError, chat
 from .runlog import RunLog
 
-SECTIONS = ["Breaking changes", "Features", "Fixes", "Performance", "Documentation", "Maintenance", "Other"]
+SECTIONS = ["Breaking changes", "Security", "Features", "Fixes", "Performance", "Documentation", "Maintenance", "Other"]
 
 SYSTEM_PROMPT = """You write release notes for a software project.
-You receive a JSON list of merged pull requests (number, title, author).
+You receive JSON with "pull_requests" (number, title, author) and "direct_commits"
+(sha, subject, author): changes that reached the release without a pull request.
 Rules:
-- Use ONLY the pull requests given. Never invent changes, numbers or authors.
-- Every pull request must appear exactly once, as a bullet: "- <clear one-line summary> (#<number>) by @<author>".
+- Use ONLY the items given. Never invent changes, numbers, hashes or authors.
+- Every item must appear exactly once, as one bullet line that ENDS with its reference:
+    pull request:  "- <clear one-line summary> (#<number>) by @<author>"
+    direct commit: "- <clear one-line summary> (commit <sha>) by <author>"
+- Titles sometimes mention other PR numbers; do not end a bullet with any reference except the item's own.
 - Group bullets under these level-3 headings, in this order, omitting empty ones:
-  Breaking changes, Features, Fixes, Performance, Documentation, Maintenance, Other.
+  Breaking changes, Security, Features, Fixes, Performance, Documentation, Maintenance, Other.
 - Start with a 1-2 sentence plain-language highlight of the release. No other prose.
 Output Markdown only."""
 
-PR_REF = re.compile(r"\(#(\d+)\)")
+# The reference that OWNS a bullet is the last one on the line, right before " by ".
+# v1 matched every "(#N)" anywhere on a line, including inside titles such as
+# 'Revert "Fix X (#57796)" (#57907)', and deleted valid lines (docs/phase2.md).
+OWNED_REF = re.compile(r"\((#\d+|commit [0-9a-f]{7,40})\)\s+by\s+\S.*$")
 
 
 @dataclass
@@ -49,103 +56,154 @@ class RunResult:
     error: str | None = None
 
 
+def ref_of_pr(n: int) -> str:
+    return f"#{n}"
+
+
+def ref_of_commit(c: Commit) -> str:
+    return f"commit {c.sha[:7]}"
+
+
 # ------------------------------------------------------------- fallback writer
-def _category(pr: PR) -> str:
-    text = pr.title.lower()
-    rules = [("Breaking changes", ("breaking", "!:")), ("Fixes", ("fix", "bug", "regression")),
-             ("Performance", ("perf", "speed", "faster")), ("Documentation", ("doc", "readme", "typo")),
-             ("Maintenance", ("chore", "ci", "deps", "bump", "refactor", "test", "build")),
-             ("Features", ("feat", "add", "support", "new", "enhancement"))]
-    for name, keys in rules:
+_CATEGORY_RULES = [
+    ("Breaking changes", ("breaking", "!:")),
+    ("Security", ("security", "cve-", "vulnerab", "redirect", "unbounded", "sanitiz")),
+    ("Fixes", ("fix", "bug", "regression", "crash", "correct")),
+    ("Performance", ("perf", "speed", "faster")),
+    ("Documentation", ("doc", "readme", "typo")),
+    ("Maintenance", ("chore", "ci", "deps", "bump", "refactor", "test", "build", "lint")),
+    ("Features", ("feat", "add", "support", "new", "enhancement", "deprecat")),
+]
+
+
+def _category(text: str) -> str:
+    text = text.lower()
+    for name, keys in _CATEGORY_RULES:
         if any(k in text for k in keys):
             return name
     return "Other"
 
 
-def template_notes(repo: str, a: str, b: str, prs: list[PR]) -> str:
-    groups: dict[str, list[PR]] = {s: [] for s in SECTIONS}
+def _clean_subject(s: str) -> str:
+    return re.sub(r"^\[[^\]]+\]\s*", "", s).strip()   # drop '[5.0.x]', '[release-branch.go1.22]'
+
+
+def bullet_pr(p: PR) -> str:
+    return f"- {p.title} (#{p.number}) by @{p.author}"
+
+
+def bullet_commit(c: Commit) -> str:
+    return f"- {_clean_subject(c.subject)} (commit {c.sha[:7]}) by {c.author}"
+
+
+def template_notes(repo: str, a: str, b: str, prs: list[PR], direct: list[Commit]) -> str:
+    groups: dict[str, list[str]] = {s: [] for s in SECTIONS}
     for p in prs:
-        groups[_category(p)].append(p)
-    out = [f"## {repo} {b}", "", f"Changes since {a}: {len(prs)} pull requests.", ""]
+        groups[_category(p.title)].append(bullet_pr(p))
+    for c in direct:
+        groups[_category(c.subject)].append(bullet_commit(c))
+    out = [f"## {repo} {b}", "", f"Changes since {a}: {len(prs)} pull requests, {len(direct)} direct commits.", ""]
     for s in SECTIONS:
         if groups[s]:
-            out += [f"### {s}", ""] + [f"- {p.title} (#{p.number}) by @{p.author}" for p in groups[s]] + [""]
+            out += [f"### {s}", ""] + groups[s] + [""]
     return "\n".join(out)
 
 
 # ------------------------------------------------------------------ the agent
 def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = None,
-        use_llm: bool = True) -> RunResult:
+        use_llm: bool = True, cache_dir: Path | None = None) -> RunResult:
     log = RunLog(runs_dir, f"{inp.repo}_{inp.from_tag}_{inp.to_tag}")
     llm = llm if llm is not None else (LLMConfig.from_env() if use_llm else None)
     log.event("input", input={"repo": inp.repo, "from_tag": inp.from_tag, "to_tag": inp.to_tag},
               llm=(f"{llm.model} @ {llm.base_url}" if llm else "none (template writer)"))
     log.event("plan", steps=[
         f"fetch_repo: clone (commit objects only) or update the cached clone of {inp.repo}",
-        f"resolve_tag: turn {inp.from_tag} and {inp.to_tag} into commit SHAs",
-        f"list_commits: git log {inp.from_tag}..{inp.to_tag}",
+        f"resolve_tag: turn {inp.from_tag} and {inp.to_tag} into commit SHAs; count_behind: check their order",
+        f"list_commits: git log {inp.from_tag}..{inp.to_tag}, marking the release line (first-parent)",
         "extract_prs: map commits to pull requests from merge / squash commit messages",
-        "write: LLM groups and summarises the PRs (template writer if no LLM or the LLM fails)",
-        "verify: every retrieved PR number appears in the notes, and no other PR number does",
+        "direct_commits: keep release-line commits with no PR, minus release housekeeping",
+        "write: LLM groups and summarises the items (template writer if no LLM or the LLM fails)",
+        "verify: every item's reference ends exactly one bullet, and no other reference does",
     ])
-    src = GitSource(log)
+    src = GitSource(log, cache_dir)
     prs: dict[int, PR] = {}
-    commits = []
+    commits: list[Commit] = []
     try:
         log.event("step", name="1. Fetch repository")
         src.fetch_repo(inp.repo)
+
         log.event("step", name="2. Resolve tags")
         a = src.resolve_tag(inp.from_tag)
         b = src.resolve_tag(inp.to_tag)
         behind = src.count_behind(a, b)
-        if behind:
-            log.event("warning", code="TAGS_DIVERGE",
-                      message=f"{inp.from_tag} has {behind} commits that {inp.to_tag} does not; "
-                              "the tags may be swapped or on different branches.")
+
         log.event("step", name="3. List commits in range")
         commits = src.list_commits(a, b)
-        log.event("step", name="4. Map commits to pull requests")
+        if behind and not commits:
+            raise RetrievalError(f"{inp.to_tag} is older than {inp.from_tag} (range is empty, "
+                                 f"{behind} commits the other way): did you swap the tags?")
+        if behind:
+            log.event("warning", code="TAGS_DIVERGE",
+                      message=f"{inp.from_tag} has {behind} commits that {inp.to_tag} lacks "
+                              "(normal for a maintenance branch; otherwise check the tags).")
+
+        log.event("step", name="4. Map commits to pull requests and direct commits")
         t = time.perf_counter()
-        prs, unlinked = extract_prs(commits)
+        prs, _ = extract_prs(commits)
+        direct, house = direct_commits(commits, prs)
+        line = [c for c in commits if c.first_parent]
+        linked = sum(1 for c in line if any(c.sha in p.commits for p in prs.values()))
+        coverage = round(linked / len(line), 2) if line else 1.0
         log.tool("extract_prs", {"commits": len(commits)},
-                 {"prs": len(prs), "unlinked_commits": len(unlinked),
-                  "by_kind": {k: sum(p.via == k for p in prs.values()) for k in ("merge", "squash")}},
+                 {"prs": len(prs), "by_kind": {k: sum(p.via == k for p in prs.values()) for k in ("merge", "squash")},
+                  "release_line_commits": len(line), "pr_coverage": coverage,
+                  "direct_commits": len(direct), "housekeeping_skipped": len(house)},
                  (time.perf_counter() - t) * 1000)
-        if unlinked:
-            log.event("warning", code="COMMITS_WITHOUT_PR",
-                      message=f"{len(unlinked)} of {len(commits)} commits map to no PR",
-                      sample=[f"{c.sha[:7]} {c.subject[:70]}" for c in unlinked[:10]])
+        if house:
+            log.event("step", name="Skipped housekeeping commits",
+                      detail="; ".join(f"{c.sha[:7]} {c.subject[:60]}" for c in house[:15]))
+        if direct:
+            log.event("warning", code="DIRECT_COMMITS",
+                      message=f"PR coverage of the release line is {coverage:.0%}; "
+                              f"{len(direct)} direct commits will be listed by hash",
+                      sample=[f"{c.sha[:7]} {c.subject[:70]}" for c in direct[:10]])
         ordered = sorted(prs.values(), key=lambda p: p.number)
-        log.event("step", name="Retrieved PR set",
+        log.event("step", name="Retrieved item set",
                   detail=f"{len(ordered)} PRs: " + ", ".join(f"#{p.number}" for p in ordered[:80])
-                         + (" …" if len(ordered) > 80 else ""))
-        # 5. write ------------------------------------------------------------
+                         + (" …" if len(ordered) > 80 else "")
+                         + f" | {len(direct)} direct commits: " + ", ".join(c.sha[:7] for c in direct[:40]))
+
         log.event("step", name="5. Write release notes")
         md = None
-        if ordered and llm:
-            payload = json.dumps([p.brief() for p in ordered], ensure_ascii=False)
-            user = f"Repository: {inp.repo}\nRelease: {inp.to_tag} (previous: {inp.from_tag})\nPull requests:\n{payload}"
+        if (ordered or direct) and llm:
+            payload = json.dumps({"pull_requests": [p.brief() for p in ordered],
+                                  "direct_commits": [{"sha": c.sha[:7], "subject": _clean_subject(c.subject),
+                                                      "author": c.author} for c in direct]}, ensure_ascii=False)
+            user = f"Repository: {inp.repo}\nRelease: {inp.to_tag} (previous: {inp.from_tag})\n{payload}"
             try:
                 res = chat(llm, SYSTEM_PROMPT, user)
                 log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), res.tokens_in, res.tokens_out, res.ms, True,
                         output_preview=res.text)
                 md = res.text.strip()
+                if md.startswith("```"):
+                    md = re.sub(r"^```\w*\n|\n```$", "", md).strip()
             except LLMError as e:
                 log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), 0, 0, 0, False, error=str(e))
                 log.event("warning", code="LLM_FAILED", message=f"{e}; falling back to template writer")
         if md is None:
-            md = template_notes(inp.repo, inp.from_tag, inp.to_tag, ordered) if ordered else \
-                f"## {inp.repo} {inp.to_tag}\n\nNo merged pull requests between {inp.from_tag} and {inp.to_tag}.\n"
-        # 6. verify -----------------------------------------------------------
+            md = template_notes(inp.repo, inp.from_tag, inp.to_tag, ordered, direct) if (ordered or direct) else \
+                f"## {inp.repo} {inp.to_tag}\n\nNo changes between {inp.from_tag} and {inp.to_tag} other than release housekeeping.\n"
+
         log.event("step", name="6. Verify outcome")
-        md = verify_and_repair(md, ordered, log)
+        md, ok = verify_and_repair(md, ordered, direct, log)
         log.event("output", markdown=md)
         (log.dir / "notes.md").write_text(md, encoding="utf-8")
-        summary = log.close("ok", prs=len(ordered), commits=len(commits))
-        return RunResult(True, md, prs, log.dir, summary)
+        summary = log.close("ok" if ok else "outcome_violated", prs=len(ordered), direct=len(direct),
+                            commits=len(commits), pr_coverage=coverage)
+        return RunResult(ok, md, prs, log.dir, summary, None if ok else "verification failed; see log")
     except RetrievalError as e:
         log.event("error", type=e.__class__.__name__, message=str(e))
-        summary = log.close("error", prs=len(prs))
+        summary = log.close("error", prs=len(prs), commits=len(commits))
         return RunResult(False, "", prs, log.dir, summary, error=str(e))
     except Exception as e:  # unexpected: keep the trace in the log, then re-raise
         log.event("error", type=e.__class__.__name__, message=repr(e))
@@ -153,19 +211,40 @@ def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = No
         raise
 
 
-def verify_and_repair(md: str, prs: list[PR], log: RunLog) -> str:
-    """Guarantee the outcome: all retrieved PRs present, no foreign PR numbers."""
-    want = {p.number for p in prs}
-    seen = {int(n) for n in PR_REF.findall(md)}
-    missing = sorted(want - seen)
-    extra = sorted(seen - want)
-    log.event("verify", expected=len(want), found=len(seen & want), missing=missing, unexpected=extra)
+def owned_refs(md: str) -> list[str]:
+    """The reference each bullet line ends with, e.g. '#123' or 'commit abc1234'."""
+    refs = []
+    for line in md.splitlines():
+        if line.lstrip().startswith(("- ", "* ")):
+            m = OWNED_REF.search(line)
+            if m:
+                refs.append(m.group(1))
+    return refs
+
+
+def _check(md: str, want: set[str]) -> tuple[list[str], list[str], list[str]]:
+    refs = owned_refs(md)
+    seen = set(refs)
+    dupes = sorted({r for r in refs if refs.count(r) > 1})
+    return sorted(want - seen), sorted(seen - want), dupes
+
+
+def verify_and_repair(md: str, prs: list[PR], direct: list[Commit], log: RunLog) -> tuple[str, bool]:
+    """Guarantee the outcome, then re-check the text we actually return."""
+    want = {ref_of_pr(p.number) for p in prs} | {ref_of_commit(c) for c in direct}
+    missing, extra, dupes = _check(md, want)
+    log.event("verify", pass_=1, expected=len(want), missing=missing, unexpected=extra, duplicated=dupes)
     if extra:
-        log.event("warning", code="UNKNOWN_PR_IN_NOTES", message=f"notes cite PRs not in range: {extra}; removing those lines")
-        md = "\n".join(l for l in md.splitlines() if not any(f"(#{n})" in l for n in extra))
+        log.event("warning", code="UNKNOWN_REF_IN_NOTES",
+                  message=f"bullets owned by refs outside the range: {extra}; removing them")
+        md = "\n".join(l for l in md.splitlines()
+                       if not (l.lstrip().startswith(("- ", "* ")) and (m := OWNED_REF.search(l)) and m.group(1) in extra))
     if missing:
-        log.event("warning", code="PR_MISSING_FROM_NOTES", message=f"writer dropped {len(missing)} PRs; appending them")
-        by = {p.number: p for p in prs}
-        md = md.rstrip() + "\n\n### Other\n\n" + "\n".join(
-            f"- {by[n].title} (#{n}) by @{by[n].author}" for n in missing) + "\n"
-    return md
+        log.event("warning", code="ITEM_MISSING_FROM_NOTES", message=f"writer dropped {len(missing)} items; appending them")
+        by = {ref_of_pr(p.number): bullet_pr(p) for p in prs} | {ref_of_commit(c): bullet_commit(c) for c in direct}
+        md = md.rstrip() + "\n\n### Other\n\n" + "\n".join(by[r] for r in missing) + "\n"
+    # v1 trusted its first pass and logged "missing: []" for notes that were missing a PR.
+    missing, extra, _ = _check(md, want)
+    ok = not missing and not extra
+    log.event("verify", pass_=2, expected=len(want), missing=missing, unexpected=extra, ok=ok)
+    return md, ok

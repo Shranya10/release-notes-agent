@@ -35,6 +35,7 @@ class Commit:
     date: str
     subject: str
     body: str
+    first_parent: bool = False   # on the release line itself (not inside a PR branch)
 
 
 @dataclass
@@ -54,7 +55,7 @@ def normalize_repo(repo: str) -> tuple[str, str]:
     repo = repo.strip()
     if re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
         url = f"https://github.com/{repo}"
-    elif repo.startswith(("https://", "http://")):
+    elif repo.startswith(("https://", "http://", "file://")):
         url = repo
     else:
         raise RetrievalError(f"not a repository reference: {repo!r} (use owner/name or an https URL)")
@@ -116,7 +117,12 @@ class GitSource:
                 else:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     self.git_dir = None
-                    self._git("clone", "--quiet", "--bare", "--filter=tree:0", url, str(path))
+                    try:
+                        self._git("clone", "--quiet", "--bare", "--filter=tree:0", url, str(path))
+                    except RetrievalError as e:
+                        if "Username" in str(e) or "not found" in str(e).lower():
+                            raise RetrievalError(f"repository {url} not found (or private: only public repos are supported)") from e
+                        raise
                     self.git_dir = path
                     action = "clone"
             n_tags = len(self._git("tag", "--list").split())
@@ -146,14 +152,20 @@ class GitSource:
                     continue
                 sha, parents, author, date, subject, body = rec.split(SEP)
                 out.append(Commit(sha, parents.split(), author, date, subject, body))
+            fp = set(self._git("rev-list", "--first-parent", f"{a_sha}..{b_sha}").split())
+            for c in out:
+                c.first_parent = c.sha in fp
             return out
 
         return self._timed("list_commits", {"from": a_sha[:12], "to": b_sha[:12]}, go,
                            lambda cs: {"count": len(cs), "merges": sum(len(c.parents) > 1 for c in cs),
+                                       "first_parent": sum(c.first_parent for c in cs),
                                        "sample": [f"{c.sha[:7]} {c.subject[:70]}" for c in cs[:5]]})
 
     def count_behind(self, a_sha: str, b_sha: str) -> int:
-        return int(self._git("rev-list", "--count", f"{b_sha}..{a_sha}").strip())
+        """Commits in a that b lacks: >0 means the tags diverge or are swapped."""
+        return self._timed("count_behind", {"from": a_sha[:12], "to": b_sha[:12]},
+                           lambda: int(self._git("rev-list", "--count", f"{b_sha}..{a_sha}").strip()))
 
 
 # ---------------------------------------------------------------- PR parsing
@@ -183,3 +195,38 @@ def extract_prs(commits: list[Commit]) -> tuple[dict[int, PR], list[Commit]]:
         else:
             prs[n] = pr
     return prs, unlinked
+
+
+# Release-housekeeping commits: version bumps, changelog and release-note edits.
+# Built from the subjects the v1 eval logs showed (see docs/phase2.md).
+HOUSEKEEPING_RE = re.compile(r"""^(\[[^\]]+\]\s*)?[^\w\[]*(
+     v?\d+(\.\d+)+\S*\s*$                                   # bare version: '4.19.2', 'v2.32.0'
+   | go\d+(\.\d+)+\s*$                                       # 'go1.22.1'
+   | (release|bump|bumped|prepare|prep)\b.*\b(version|release)\b
+   | release\s+(version\s+)?v?\d
+   | rls:?\s+\S+\s*$                                          # 'RLS: 2.2.2'
+   | release\s+commit\s+for
+   | updated?\s+(changelog|changes|history|release\s+notes|news)
+   | added\s+release\s+date
+   | release-procedure
+ )""", re.I | re.X)
+
+
+def is_housekeeping(subject: str) -> bool:
+    return bool(HOUSEKEEPING_RE.match(subject))
+
+
+def direct_commits(commits: list[Commit], prs: dict[int, PR]) -> tuple[list[Commit], list[Commit]]:
+    """Changes that reached the release line without a PR (Gerrit, Trac, direct pushes).
+
+    Only first-parent, non-merge commits count: commits inside a merged PR's
+    branch are already represented by that PR. Returns (kept, housekeeping).
+    """
+    pr_shas = {sha for p in prs.values() for sha in p.commits}
+    kept, house = [], []
+    for c in commits:
+        if not c.first_parent or len(c.parents) > 1 or c.sha in pr_shas:
+            continue
+        (house if is_housekeeping(c.subject) else kept).append(c)
+    return kept, house
+
