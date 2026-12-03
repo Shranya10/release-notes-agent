@@ -51,6 +51,7 @@ tests/
 
 ## Model configuration (`.env`)
 
+Large releases are sent in chunks of `LLM_CHUNK_CHARS` (default 12000) to stay under free-tier per-minute limits.
 Set one key. The first one found wins: `GEMINI_API_KEY` (gemini-2.5-flash),
 `GROQ_API_KEY` (openai/gpt-oss-120b), `OPENAI_API_KEY`, `OPENROUTER_API_KEY`.
 `LLM_MODEL` overrides the model. For a local model, set

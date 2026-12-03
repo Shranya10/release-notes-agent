@@ -8,13 +8,14 @@ line as "(commit abc1234)", and name nothing outside that range.
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 from .gitsource import PR, Commit, GitSource, RetrievalError, direct_commits, extract_prs
-from .llm import LLMConfig, LLMError, chat
+from .llm import LLMConfig, LLMError, LLMTooLarge, chat
 from .runlog import RunLog
 
 SECTIONS = ["Breaking changes", "Security", "Features", "Fixes", "Performance", "Documentation", "Maintenance", "Other"]
@@ -174,22 +175,7 @@ def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = No
                          + f" | {len(direct)} direct commits: " + ", ".join(c.sha[:7] for c in direct[:40]))
 
         log.event("step", name="5. Write release notes")
-        md = None
-        if (ordered or direct) and llm:
-            payload = json.dumps({"pull_requests": [p.brief() for p in ordered],
-                                  "direct_commits": [{"sha": c.sha[:7], "subject": _clean_subject(c.subject),
-                                                      "author": c.author} for c in direct]}, ensure_ascii=False)
-            user = f"Repository: {inp.repo}\nRelease: {inp.to_tag} (previous: {inp.from_tag})\n{payload}"
-            try:
-                res = chat(llm, SYSTEM_PROMPT, user)
-                log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), res.tokens_in, res.tokens_out, res.ms, True,
-                        output_preview=res.text)
-                md = res.text.strip()
-                if md.startswith("```"):
-                    md = re.sub(r"^```\w*\n|\n```$", "", md).strip()
-            except LLMError as e:
-                log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), 0, 0, 0, False, error=str(e))
-                log.event("warning", code="LLM_FAILED", message=f"{e}; falling back to template writer")
+        md = write_with_llm(llm, inp, ordered, direct, log) if (ordered or direct) and llm else None
         if md is None:
             md = template_notes(inp.repo, inp.from_tag, inp.to_tag, ordered, direct) if (ordered or direct) else \
                 f"## {inp.repo} {inp.to_tag}\n\nNo changes between {inp.from_tag} and {inp.to_tag} other than release housekeeping.\n"
@@ -209,6 +195,99 @@ def run(inp: RunInput, runs_dir: Path = Path("runs"), llm: LLMConfig | None = No
         log.event("error", type=e.__class__.__name__, message=repr(e))
         log.close("crash")
         raise
+
+
+# ------------------------------------------------------------------ writer
+# Groq's free tier allows 8,000 tokens per minute. In the Windows eval, fastapi's
+# 170 PRs made a 9,751-token request (HTTP 413) that no amount of waiting fixes,
+# so big releases are written in chunks and the chunks merged by heading.
+CHUNK_CHARS = int(os.environ.get("LLM_CHUNK_CHARS", "12000"))   # ~3,000 tokens of payload
+
+
+def _payload(prs: list[PR], direct: list[Commit]) -> str:
+    return json.dumps({"pull_requests": [p.brief() for p in prs],
+                       "direct_commits": [{"sha": c.sha[:7], "subject": _clean_subject(c.subject),
+                                           "author": c.author} for c in direct]}, ensure_ascii=False)
+
+
+def _chunks(prs: list[PR], direct: list[Commit], budget: int) -> list[tuple[list[PR], list[Commit]]]:
+    out, cur_p, cur_c, size = [], [], [], 0
+    for item in [*prs, *direct]:
+        n = len(json.dumps(item.brief() if isinstance(item, PR) else item.subject, ensure_ascii=False)) + 40
+        if size + n > budget and (cur_p or cur_c):
+            out.append((cur_p, cur_c))
+            cur_p, cur_c, size = [], [], 0
+        (cur_p if isinstance(item, PR) else cur_c).append(item)
+        size += n
+    if cur_p or cur_c:
+        out.append((cur_p, cur_c))
+    return out
+
+
+def merge_notes(texts: list[str]) -> str:
+    """Merge per-chunk notes: the first chunk's highlight, then bullets grouped by ### heading."""
+    if len(texts) == 1:
+        return texts[0]
+    intro: list[str] = []
+    sections: dict[str, list[str]] = {}
+    for i, text in enumerate(texts):
+        cur = None
+        for line in text.splitlines():
+            h = re.match(r"^###\s+(.+?)\s*$", line)
+            if h:
+                cur = h.group(1)
+                sections.setdefault(cur, [])
+            elif cur is None:
+                if i == 0:
+                    intro.append(line)
+            elif line.strip():
+                sections[cur].append(line)
+    order = [s for s in SECTIONS if s in sections] + [s for s in sections if s not in SECTIONS]
+    out = ["\n".join(intro).strip(), ""]
+    for name in order:
+        if sections[name]:
+            out += [f"### {name}", ""] + sections[name] + [""]
+    return "\n".join(out)
+
+
+def write_with_llm(llm: LLMConfig, inp: RunInput, prs: list[PR], direct: list[Commit], log: RunLog) -> str | None:
+    """Model-written notes, or None to fall back to the template writer."""
+    def wait_note(delay: float, why: str) -> None:
+        log.event("warning", code="LLM_RATE_LIMITED", message=f"{why}: waiting {delay:.1f}s as the provider asked")
+
+    def call(ps: list[PR], cs: list[Commit], depth: int = 0) -> list[str]:
+        user = (f"Repository: {inp.repo}\nRelease: {inp.to_tag} (previous: {inp.from_tag})\n"
+                f"{_payload(ps, cs)}")
+        try:
+            res = chat(llm, SYSTEM_PROMPT, user, on_wait=wait_note)
+        except LLMTooLarge as e:
+            log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), 0, 0, 0, False, error=str(e))
+            if len(ps) + len(cs) < 2 or depth >= 6:
+                raise
+            log.event("warning", code="LLM_REQUEST_TOO_LARGE",
+                      message=f"{len(ps) + len(cs)} items too large for one request; splitting in two")
+            items = [*ps, *cs]                       # halve the combined list: never send an empty half
+            a, b = items[:len(items) // 2], items[len(items) // 2:]
+            pick = lambda xs, kind: [x for x in xs if isinstance(x, kind)]   # noqa: E731
+            return (call(pick(a, PR), pick(a, Commit), depth + 1)
+                    + call(pick(b, PR), pick(b, Commit), depth + 1))
+        log.llm(llm.model, len(SYSTEM_PROMPT) + len(user), res.tokens_in, res.tokens_out, res.ms, True,
+                output_preview=res.text)
+        text = res.text.strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```\w*\n|\n```$", "", text).strip()
+        return [text]
+
+    chunks = _chunks(prs, direct, CHUNK_CHARS)
+    if len(chunks) > 1:
+        log.event("step", name="Write in chunks", detail=f"{len(prs) + len(direct)} items in {len(chunks)} requests "
+                                                         f"(payload budget {CHUNK_CHARS} chars each)")
+    try:
+        texts = [t for ps, cs in chunks for t in call(ps, cs)]
+    except LLMError as e:
+        log.event("warning", code="LLM_FAILED", message=f"{e}; falling back to template writer")
+        return None
+    return merge_notes(texts)
 
 
 def owned_refs(md: str) -> list[str]:

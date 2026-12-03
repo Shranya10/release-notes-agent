@@ -45,18 +45,40 @@ def repo(tmp_path):
 
 
 class FakeLLM(BaseHTTPRequestHandler):
-    reply = ""
+    """reply=None echoes one bullet per item it was sent; max_chars mimics Groq's
+    413 'Request too large'; rate_limit_first mimics a 429 with Retry-After."""
+    reply: str | None = ""
     status = 200
+    max_chars: int | None = None
+    rate_limit_first = 0
     calls: list = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         FakeLLM.calls.append(body)
-        self.send_response(FakeLLM.status)
+        user = body["messages"][1]["content"]
+        if FakeLLM.rate_limit_first > 0:
+            FakeLLM.rate_limit_first -= 1
+            return self._send(429, {"error": {"message": "Rate limit reached. Please try again in 50ms."}},
+                              {"retry-after": "0.05"})
+        if FakeLLM.max_chars and len(user) > FakeLLM.max_chars:
+            return self._send(413, {"error": {"message": "Request too large for model on tokens per minute (TPM)"}})
+        text = FakeLLM.reply
+        if text is None:
+            data = json.loads(user.split("\n", 2)[2])
+            text = "Highlights.\n\n### Other\n\n" + "\n".join(
+                [f"- {p['title']} (#{p['number']}) by @{p['author']}" for p in data["pull_requests"]]
+                + [f"- {c['subject']} (commit {c['sha']}) by {c['author']}" for c in data["direct_commits"]])
+        self._send(FakeLLM.status, {"choices": [{"message": {"content": text}}],
+                                    "usage": {"prompt_tokens": 321, "completion_tokens": 45}})
+
+    def _send(self, code, obj, headers=None):
+        self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(json.dumps({"choices": [{"message": {"content": FakeLLM.reply}}],
-                                     "usage": {"prompt_tokens": 321, "completion_tokens": 45}}).encode())
+        self.wfile.write(json.dumps(obj).encode())
 
     def log_message(self, *a):
         pass
@@ -66,7 +88,7 @@ class FakeLLM(BaseHTTPRequestHandler):
 def llm():
     srv = HTTPServer(("127.0.0.1", 0), FakeLLM)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    FakeLLM.calls, FakeLLM.status = [], 200
+    FakeLLM.calls, FakeLLM.status, FakeLLM.max_chars, FakeLLM.rate_limit_first = [], 200, None, 0
     yield LLMConfig(f"http://127.0.0.1:{srv.server_port}", "test", "fake-model")
     srv.shutdown()
 
@@ -168,3 +190,45 @@ def test_secrets_never_reach_the_log(tmp_path):
     log.event("input", input={"note": "token ghp_" + "a" * 36})
     log.close("ok")
     assert "ghp_" not in (log.dir / "events.jsonl").read_text()
+
+
+# ------------------------------------------------- free-tier limits (Windows eval)
+def test_rate_limit_waits_as_asked_then_succeeds(repo, tmp_path, llm):
+    """httpx/numpy/tokio/svelte: 'gave up after retries (HTTP 429)' in v2."""
+    FakeLLM.reply, FakeLLM.rate_limit_first = None, 2
+    r = run(RunInput(repo, "v1.0", "v1.1"), tmp_path / "runs", llm=llm, cache_dir=tmp_path / "cache")
+    ev = events(r.run_dir)
+    codes = [e.get("code") for e in ev if e["kind"] == "warning"]
+    assert r.ok and codes.count("LLM_RATE_LIMITED") == 2 and "LLM_FAILED" not in codes
+    assert any(e["kind"] == "llm_call" and e["ok"] for e in ev)
+
+
+def test_request_too_large_is_split_not_dropped(repo, tmp_path, llm, monkeypatch):
+    """fastapi: HTTP 413 'Request too large ... Limit 8000, Requested 9751'."""
+    FakeLLM.reply = None
+    one_item = len(f"Repository: {repo}\nRelease: v1.1 (previous: v1.0)\n") + 120
+    FakeLLM.max_chars = one_item + 60            # one or two items fit; all four do not
+    r = run(RunInput(repo, "v1.0", "v1.1"), tmp_path / "runs", llm=llm, cache_dir=tmp_path / "cache")
+    ev = events(r.run_dir)
+    codes = [e.get("code") for e in ev if e["kind"] == "warning"]
+    ok_calls = [e for e in ev if e["kind"] == "llm_call" and e["ok"]]
+    assert r.ok and "LLM_REQUEST_TOO_LARGE" in codes and "LLM_FAILED" not in codes
+    assert len(ok_calls) >= 2                                   # written in pieces by the model
+    assert all('"pull_requests": [], "direct_commits": []' not in c["messages"][1]["content"]
+               for c in FakeLLM.calls)                          # never an empty request
+    assert "ITEM_MISSING_FROM_NOTES" not in codes              # merge kept every bullet
+
+
+def test_chunks_respect_budget_and_keep_order():
+    from relnotes.agent import _chunks
+    prs = [PR(i, "t" * 50, "a", "squash") for i in range(1, 11)]
+    chunks = _chunks(prs, [], budget=300)
+    assert len(chunks) > 1 and [p.number for ps, _ in chunks for p in ps] == list(range(1, 11))
+
+
+def test_merge_notes_groups_by_heading():
+    from relnotes.agent import merge_notes
+    md = merge_notes(["Intro one.\n\n### Fixes\n\n- a (#1) by @x", "Intro two.\n\n### Features\n\n- b (#2) by @y\n\n### Fixes\n\n- c (#3) by @z"])
+    assert md.startswith("Intro one.") and "Intro two" not in md
+    assert md.index("### Features") < md.index("### Fixes")          # canonical section order
+    assert md.count("### Fixes") == 1 and "- a (#1)" in md and "- c (#3)" in md

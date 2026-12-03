@@ -105,3 +105,19 @@ In v2, `fetch_repo` is 95% of wall time (12.2 s of 12.9 s across 25 runs). That
 is one network `git fetch` per run, even when both tags are already in the
 cache. Tags rarely move, so skipping the fetch when both tags resolve locally
 would cut a warm run to about 50 ms.
+
+## 5. First real-model run (Groq free tier, Windows) and what it changed
+
+Run: `python eval/run_eval.py --workers 1` with `openai/gpt-oss-120b`. 21/21 real
+releases passed the on-disk check, but the logs showed three things.
+
+| Finding | Log evidence | Change |
+|---|---|---|
+| Default model gone | `HTTP 404 … llama-3.3-70b-versatile does not exist or you do not have access` | Default Groq model is now `openai/gpt-oss-120b`. The fallback had kept the outcome. |
+| One request over the free tier's per-minute budget | fastapi: `HTTP 413 … TPM: Limit 8000, Requested 9751` | Large releases are written in chunks (`LLM_CHUNK_CHARS`, default 12,000) and merged by heading; a 413 splits the chunk in half. Offline replay: 170 items in 3 requests. |
+| Back-to-back runs over that budget | httpx, numpy, tokio, svelte: `gave up after retries (HTTP 429)` after a fixed 3 s + 6 s | Wait as long as the provider asks (Retry-After or "try again in Xs"), up to 150 s, each wait logged as `LLM_RATE_LIMITED`. |
+| The model drops items | `ITEM_MISSING_FROM_NOTES` on 4 of 15 successful calls; click: 23 of 40 missing | No change: the verify step appended them. Hypothesis that look-alike Unicode hid them was checked with `ascii()` on notes.md and killed: each item appears once, in plain ASCII. |
+| Windows sign-in prompt for a missing repo | bad-no-repo: `fatal: Authentication failed` | Clone and fetch run with `-c credential.helper=`; the message maps to "repository not found". |
+
+Cost: 15 successful calls used 45,892 tokens (about 3,060 per release); a
+model-written run took 4–27 s against about 2 s without the model.
