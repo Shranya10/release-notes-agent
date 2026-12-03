@@ -24,7 +24,7 @@ last line points to the run log.
 | `python eval/run_eval.py` | Runs all 25 inputs in `eval/inputs.json` (21 real releases, 4 bad inputs) and prints one table, including an on-disk check of every `notes.md` |
 | `python eval/run_eval.py --no-llm --only pandas-backport,react-big-range` | Just the two runs that exposed the Phase 2 bug, no model needed |
 | `git checkout phase1 && python eval/run_eval.py --no-llm` | The v1 agent, bug included |
-| `python -m pytest -q` | 18 tests, offline: a local git repo stands in for GitHub, a local HTTP server for the model |
+| `python -m pytest -q` | 22 tests, offline: a local git repo stands in for GitHub, a local HTTP server for the model |
 
 ## Each run writes a log a stranger can follow
 
