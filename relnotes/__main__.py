@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"error: {res.error}", file=sys.stderr)
     s = res.summary
-    print(f"\n[{s['status']}] {s.get('prs', 0)} PRs, {s['tool_calls']} tool calls, {s['http_requests']} HTTP, "
+    print(f"\n[{s['status']}] {s.get('prs', 0)} PRs, {s.get('direct', 0)} direct commits, {s['tool_calls']} tool calls, "
           f"{s['tokens_in']}+{s['tokens_out']} tokens, {s['total_ms']/1000:.1f}s — log: {res.run_dir}/log.md",
           file=sys.stderr)
     return 0 if res.ok else 1
