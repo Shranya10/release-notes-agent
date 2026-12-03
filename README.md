@@ -52,7 +52,7 @@ tests/
 ## Model configuration (`.env`)
 
 Set one key. The first one found wins: `GEMINI_API_KEY` (gemini-2.5-flash),
-`GROQ_API_KEY` (llama-3.3-70b-versatile), `OPENAI_API_KEY`, `OPENROUTER_API_KEY`.
+`GROQ_API_KEY` (openai/gpt-oss-120b), `OPENAI_API_KEY`, `OPENROUTER_API_KEY`.
 `LLM_MODEL` overrides the model. For a local model, set
 `LLM_BASE_URL=http://localhost:11434/v1` and `LLM_MODEL=llama3.1` (Ollama); then
 nothing leaves the machine except the `git fetch`.
